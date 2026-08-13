@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CropHub — Farm produce, direct from the source</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site" id="site-header"></header>
+
+<section class="hero">
+  <div class="container">
+    <h1>Buy straight from the farmer who grew it.</h1>
+    <p>CropHub connects smallholder farmers directly with buyers — no middlemen, fairer prices, fresher produce.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <h2>Browse produce</h2>
+    <div class="filters">
+      <select id="f-category" onchange="loadListings()">
+        <option value="">All categories</option>
+      </select>
+      <input type="text" id="f-location" placeholder="Location (e.g. Accra)">
+      <button class="btn btn-primary" onclick="loadListings()">Search</button>
+    </div>
+    <div class="grid" id="listings-grid">
+      <p>Loading listings…</p>
+    </div>
+  </div>
+</section>
+
+<div class="modal-overlay" id="order-modal">
+  <div class="modal-box">
+    <h3 id="modal-crop-name">Place order</h3>
+    <p class="modal-sub" id="modal-stock-info"></p>
+    <div class="field">
+      <label for="modal-qty">Quantity</label>
+      <input type="number" id="modal-qty" min="1" value="1">
+    </div>
+    <div id="modal-msg"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" style="color:var(--ink);border-color:var(--parchment-dim)" onclick="closeOrderModal()">Cancel</button>
+      <button class="btn btn-primary" id="modal-confirm-btn">Confirm order</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  renderHeader(getUser());
+  document.getElementById('f-category').insertAdjacentHTML('beforeend', categoryOptions());
+
+  async function loadListings() {
+    const category = document.getElementById('f-category').value;
+    const location = document.getElementById('f-location').value.trim();
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    if (location) params.set('location', location);
+
+    const grid = document.getElementById('listings-grid');
+    grid.innerHTML = '<p>Loading listings…</p>';
+
+    try {
+      const listings = await api(`/listings?${params.toString()}`);
+      if (!listings.length) {
+        grid.innerHTML = '<div class="empty-state">No produce matches that search yet. Try a broader filter.</div>';
+        return;
+      }
+      grid.innerHTML = listings.map(l => `
+        <div class="card">
+          <div class="card-img">${l.imageUrl ? `<img src="${l.imageUrl}" style="width:100%;height:100%;object-fit:cover">` : 'No image'}</div>
+          <div class="stamp">${l.category}</div>
+          <div class="card-body">
+            <h3>${l.cropName}</h3>
+            <div class="location">📍 ${l.location} · ${l.farmerId?.name || 'Farmer'}</div>
+            <div class="price">₵${l.price.toFixed(2)} <span>/ unit</span></div>
+            <div class="tally ${l.quantity < 5 ? 'low' : ''}">
+              <strong>${l.quantity}</strong> in stock
+            </div>
+            ${buyerControlsFor(l)}
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      grid.innerHTML = `<div class="msg msg-error">${err.message}</div>`;
+    }
+  }
+
+  function buyerControlsFor(listing) {
+    const user = getUser();
+    if (!user || user.role !== 'buyer' || listing.quantity < 1) return '';
+    return `<button class="btn btn-primary" style="margin-top:10px;width:100%" onclick="openOrderModal('${listing._id}', '${listing.cropName.replace(/'/g, "\\'")}', ${listing.quantity})">Order this</button>`;
+  }
+
+  function openOrderModal(listingId, cropName, maxQty) {
+    document.getElementById('modal-crop-name').textContent = `Order ${cropName}`;
+    document.getElementById('modal-stock-info').textContent = `${maxQty} units available`;
+    const qtyInput = document.getElementById('modal-qty');
+    qtyInput.value = 1;
+    qtyInput.max = maxQty;
+    document.getElementById('modal-msg').innerHTML = '';
+    document.getElementById('order-modal').classList.add('open');
+    document.getElementById('modal-confirm-btn').onclick = () => confirmOrder(listingId, maxQty);
+  }
+
+  function closeOrderModal() {
+    document.getElementById('order-modal').classList.remove('open');
+  }
+
+  async function confirmOrder(listingId, maxQty) {
+    const qty = parseInt(document.getElementById('modal-qty').value, 10);
+    const msg = document.getElementById('modal-msg');
+    if (!qty || qty < 1 || qty > maxQty) {
+      msg.innerHTML = `<div class="msg msg-error">Enter a quantity between 1 and ${maxQty}.</div>`;
+      return;
+    }
+    try {
+      await api('/orders', {
+        method: 'POST',
+        body: JSON.stringify({ listingId, quantityOrdered: qty }),
+      });
+      closeOrderModal();
+      loadListings();
+    } catch (err) {
+      msg.innerHTML = `<div class="msg msg-error">${err.message}</div>`;
+    }
+  }
+
+  loadListings();
+</script>
+</body>
+</html>

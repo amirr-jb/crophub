@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log in — CropHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site" id="site-header"></header>
+
+<div class="auth-wrap">
+  <h2>Log in</h2>
+  <div id="msg"></div>
+  <form id="login-form">
+    <div class="field">
+      <label for="email">Email</label>
+      <input type="email" id="email" required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" required>
+    </div>
+    <button class="btn btn-primary btn-full" type="submit">Log in</button>
+  </form>
+  <p style="margin-top:16px;font-size:0.9rem;">No account? <a href="/register.html">Sign up</a></p>
+</div>
+
+<script src="app.js"></script>
+<script>
+  renderHeader(getUser());
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    msg.innerHTML = '';
+    try {
+      const data = await api('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+        }),
+      });
+      saveAuth(data.token, data.user);
+      window.location.href = '/dashboard.html';
+    } catch (err) {
+      msg.innerHTML = `<div class="msg msg-error">${err.message}</div>`;
+    }
+  });
+</script>
+</body>
+</html>
